@@ -3,6 +3,7 @@ export default function Nav({ page, setPage }) {
     { key: "dashboard", icon: "◈", label: "대시보드" },
     { key: "sessions",  icon: "◎", label: "세션" },
     { key: "hands",     icon: "◆", label: "핸드리뷰" },
+    { key: "gto",       icon: "▦", label: "GTO" },
     { key: "stack",     icon: "▲", label: "스택관리" },
   ];
   return (

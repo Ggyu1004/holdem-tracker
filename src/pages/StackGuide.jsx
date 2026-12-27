@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { getStackStrategy, STACK_STRATEGY, GTO_RANGES } from "../store/data";
+import { getStackStrategy, STACK_STRATEGY } from "../store/data";
 
 export default function StackGuide() {
   const [bb, setBB] = useState("");
-  const [showRanges, setShowRanges] = useState(null);
 
   const strategy = bb ? getStackStrategy(parseInt(bb)) : null;
 
   return (
     <div className="page">
       <div className="page-header">
-        <span className="section-title" style={{margin:0}}>스택 & 레인지 가이드</span>
+        <span className="section-title" style={{margin:0}}>스택 가이드</span>
       </div>
 
       {/* Stack calculator */}
@@ -52,37 +51,6 @@ export default function StackGuide() {
             </div>
           </div>
         ))}
-      </div>
-
-      {/* GTO Open Ranges */}
-      <div className="card">
-        <div className="section-title">포지션별 GTO 오픈 레인지</div>
-        <div className="label-xs" style={{color:"var(--muted)",marginBottom:10}}>
-          * 토너먼트 ICM 적용 기준. 탭으로 포지션 선택.
-        </div>
-        <div className="filter-row" style={{marginBottom:10}}>
-          {Object.keys(GTO_RANGES.RFI).map(pos => (
-            <button
-              key={pos}
-              onClick={() => setShowRanges(showRanges===pos ? null : pos)}
-              className={showRanges===pos ? "filter-active" : "filter-btn"}
-            >
-              {pos}
-            </button>
-          ))}
-        </div>
-        {showRanges && (
-          <div>
-            <div className="label-xs" style={{marginBottom:6,color:"var(--accent)"}}>
-              {showRanges} 오픈 레인지 ({GTO_RANGES.RFI[showRanges].length}콤보)
-            </div>
-            <div className="range-grid">
-              {GTO_RANGES.RFI[showRanges].map(h => (
-                <span key={h} className="range-hand">{h}</span>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Push/Fold guide */}

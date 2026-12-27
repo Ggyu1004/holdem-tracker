@@ -1,9 +1,20 @@
 import { useState, useEffect } from "react";
-import { load, save, checkGTO, POSITIONS, STREETS, ACTIONS, MISTAKE_TAGS } from "../store/data";
+import { load, save, POSITIONS, STREETS, ACTIONS, MISTAKE_TAGS } from "../store/data";
+import { checkGTO, formatHandInput, normalizeHand } from "../gto/ranges";
+
+// 판정은 저장된 값 대신 현재 차트로 매번 다시 계산한다.
+const gtoResult = (h) =>
+  h.gtoCheck ? checkGTO({ ...h, action: h.streets[0]?.action }) : null;
+
+const gtoClass = (r) =>
+  r.correct === null ? "gto-neutral" : r.correct ? "gto-ok" : "gto-warn";
+
+const showHand = (h) => normalizeHand(h.heroHand) || h.heroHand;
 
 const BLANK_HAND = {
   date: new Date().toISOString().slice(0, 10),
   session: "",
+  situation: "rfi", // rfi: 앞 전원 폴드 | vsOpen: 상대가 먼저 오픈
   heroPos: "BTN",
   heroHand: "",
   villainPos: "BB",
@@ -48,16 +59,12 @@ export default function HandReview() {
   };
 
   const runGTO = () => {
-    const firstStreet = form.streets[0];
-    if (form.heroHand && firstStreet) {
-      const result = checkGTO(form.heroPos, form.heroHand, firstStreet.action);
-      setForm(f => ({ ...f, gtoCheck: result }));
-    }
+    if (form.heroHand) setForm(f => ({ ...f, gtoCheck: true }));
   };
 
   const saveHand = () => {
     if (!form.heroHand) return;
-    const hand = { id: Date.now(), ...form };
+    const hand = { id: Date.now(), ...form, heroHand: showHand(form) };
     persist([hand, ...hands]);
     setForm(BLANK_HAND);
     setView("list");
@@ -83,6 +90,7 @@ export default function HandReview() {
   if (view === "detail" && selected) {
     const h = hands.find(x => x.id === selected);
     if (!h) { setView("list"); return null; }
+    const gto = gtoResult(h);
     return (
       <div className="page">
         <div className="page-header">
@@ -92,14 +100,14 @@ export default function HandReview() {
         <div className="card">
           <div className="section-title">{h.date} · {h.heroPos} vs {h.villainPos}</div>
           <div className="detail-grid">
-            <div className="detail-row"><span className="label-xs">핸드</span><span className="label-sm" style={{color:"var(--accent)"}}>{h.heroHand}</span></div>
+            <div className="detail-row"><span className="label-xs">핸드</span><span className="label-sm" style={{color:"var(--accent)"}}>{showHand(h)}</span></div>
             <div className="detail-row"><span className="label-xs">스택</span><span className="label-sm">{h.stackBB} BB</span></div>
             <div className="detail-row"><span className="label-xs">팟</span><span className="label-sm">{h.potSize} BB</span></div>
             {h.villainInfo && <div className="detail-row"><span className="label-xs">상대방</span><span className="label-sm">{h.villainInfo}</span></div>}
           </div>
-          {h.gtoCheck && (
-            <div className={`gto-box ${h.gtoCheck.correct ? "gto-ok" : h.gtoCheck.correct === false ? "gto-warn" : "gto-neutral"}`}>
-              {h.gtoCheck.message}
+          {gto && (
+            <div className={`gto-box ${gtoClass(gto)}`}>
+              {gto.message}
             </div>
           )}
           <div className="section-title" style={{marginTop:12}}>스트리트별 액션</div>
@@ -136,6 +144,7 @@ export default function HandReview() {
   }
 
   if (view === "add") {
+    const gto = gtoResult(form);
     return (
       <div className="page">
         <div className="page-header">
@@ -171,10 +180,17 @@ export default function HandReview() {
               </div>
             </div>
             <div className="field">
+              <label className="label-xs">내 차례 전 상황</label>
+              <select value={form.situation} onChange={e=>setForm(f=>({...f,situation:e.target.value}))} className="inp">
+                <option value="rfi">앞 전원 폴드</option>
+                <option value="vsOpen">상대가 먼저 오픈</option>
+              </select>
+            </div>
+            <div className="field">
               <label className="label-xs">내 핸드 (예: AKs, QQ)</label>
               <input
                 type="text" placeholder="AKs" value={form.heroHand}
-                onChange={e=>setForm(f=>({...f,heroHand:e.target.value.toUpperCase()}))}
+                onChange={e=>setForm(f=>({...f,heroHand:formatHandInput(e.target.value)}))}
                 className="inp" style={{fontFamily:"monospace",fontSize:18,textAlign:"center"}}
               />
             </div>
@@ -231,13 +247,13 @@ export default function HandReview() {
           <button onClick={runGTO} className="btn-primary" style={{marginBottom:10}}>
             프리플랍 레인지 체크
           </button>
-          {form.gtoCheck && (
-            <div className={`gto-box ${form.gtoCheck.correct ? "gto-ok" : form.gtoCheck.correct===false ? "gto-warn" : "gto-neutral"}`}>
-              {form.gtoCheck.message}
+          {gto && (
+            <div className={`gto-box ${gtoClass(gto)}`}>
+              {gto.message}
             </div>
           )}
           <div className="label-xs" style={{color:"var(--muted)",marginTop:6}}>
-            * 포지션별 GTO 오픈 레인지 기준. 상세 분석은 GTOWizard 병행 권장.
+            * 8인 토너먼트 약 40BB 기준 근사 차트로 첫 프리플랍 액션만 비교해요. 상세 분석은 GTOWizard 병행 권장.
           </div>
         </div>
 
@@ -323,18 +339,20 @@ export default function HandReview() {
         {filtered.length === 0 ? (
           <div className="empty">핸드 기록이 없어요<br/>+ 기록 버튼으로 추가해보세요</div>
         ) : (
-          filtered.map(h => (
+          filtered.map(h => {
+            const gto = gtoResult(h);
+            return (
             <div key={h.id} className="row-item" style={{cursor:"pointer"}} onClick={()=>{setSelected(h.id);setView("detail");}}>
               <div style={{flex:1}}>
                 <div className="label-sm">
-                  <span style={{color:"var(--accent)",fontFamily:"monospace",marginRight:8}}>{h.heroHand}</span>
+                  <span style={{color:"var(--accent)",fontFamily:"monospace",marginRight:8}}>{showHand(h)}</span>
                   {h.heroPos} vs {h.villainPos}
                   {h.isMistake && <span className="tag-red" style={{marginLeft:6}}>실수</span>}
                 </div>
                 <div className="label-xs">{h.date} · {h.stackBB ? `${h.stackBB}BB` : ""}</div>
-                {h.gtoCheck && (
-                  <div className="label-xs" style={{color: h.gtoCheck.correct ? "#4ade80" : "#f87171",marginTop:2}}>
-                    {h.gtoCheck.correct ? "✅ GTO OK" : "⚠️ GTO 이탈"}
+                {gto && gto.correct !== null && (
+                  <div className="label-xs" style={{color: gto.correct ? "#4ade80" : "#f87171",marginTop:2}}>
+                    {gto.correct ? "✅ GTO OK" : "⚠️ GTO 이탈"}
                   </div>
                 )}
               </div>
@@ -346,7 +364,8 @@ export default function HandReview() {
                 <div className="label-xs" style={{color:"var(--muted)"}}>›</div>
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>
